@@ -1,12 +1,14 @@
 # Screenshots
 
-No screenshots have been captured yet. Add real screenshots of the running application here, for example:
+Screenshots captured from the running DevTrack application with the seeded demo data. They are embedded in the root [README](../README.md#screenshots).
 
-- `login.png` – Sign-in page
-- `dashboard.png` – Overview dashboard with statistics and charts
-- `issues.png` – All Issues table with filters
-- `issue-detail.png` – Issue detail view
-- `kanban.png` – Kanban board
-- `create-issue.png` – Create/edit issue modal
+| File | Shows |
+| ---- | ----- |
+| `invalid-login.png` | Sign-in page displaying "Invalid email or password." |
+| `dashboard.png` | Overview dashboard with the seeded data (12 issues) |
+| `dashboard-after-creation.png` | Overview dashboard after two issues were created (14 issues) |
+| `title-validation.png` | Create issue modal with the required Title error |
+| `issues-list.png` | All Issues table (13 issues) |
+| `issue-status-update.png` | Issue detail page for DEV-15 after changing its status to In Progress |
 
-Then reference them from the Screenshots section of the root README.
+There is no Kanban board screenshot yet.

@@ -22,7 +22,7 @@ Small teams and individual developers often track bugs in scattered notes, chat 
 - **Kanban board:** Open, In Progress, Resolved and Closed columns. Move cards with arrow controls or native drag-and-drop. Moves are optimistic, roll back on failure, and are saved through `PATCH /api/issues/:id/status`.
 - **UI/UX:** dark, Linear-style interface with sidebar navigation, colored badges, a create/edit modal, toasts, skeleton loaders, empty states, confirmation dialogs, a responsive layout with a mobile drawer, and labeled, accessible forms.
 - **Demo data:** an idempotent seed script creates a demo user and 12 realistic issues.
-- **Tests:** 18 backend API tests (Vitest + Supertest) run against an isolated in-memory MongoDB.
+- **Tests:** 18 backend API tests (Vitest + Supertest) run against an isolated in-memory MongoDB, plus 7 documented manual UI test scenarios.
 
 ## Technology stack
 
@@ -302,33 +302,98 @@ The backend tests use **Vitest + Supertest** against an **in-memory MongoDB** (`
 
 Coverage includes registration, duplicate email, validation errors, login success, wrong password, unknown email, `/auth/me` with valid, missing and invalid tokens, unauthorized access to issues and the dashboard, issue creation with sequential keys, invalid issue data (missing title, bad enums, bad date), malformed and unknown IDs, list, filter, search and sort, PUT updates, PATCH status, deletion, **cross-user access prevention** for GET, PUT, PATCH, DELETE and list, and dashboard statistics isolation.
 
-### Actual results (latest local run)
+### Automated test results
+
+Latest local run (17 December 2026, Node.js 20.19.2):
 
 ```
- RUN  v4.1.12 /Users/.../DevTrack/server
+$ npm test
+
+ RUN  v4.1.12 .../DevTrack/server
 
  Test Files  2 passed (2)
       Tests  18 passed (18)
-   Duration  4.91s
+   Duration  5.53s
 ```
 
-Frontend production build (`npm run build`): **succeeds**. Vite warns that the main JS chunk is larger than 500 kB (≈ 814 kB minified, ≈ 243 kB gzipped), mostly because of Recharts. This is a warning, not an error.
+| Suite | Tests | Result |
+| ----- | ----- | ------ |
+| `tests/auth.test.js` | 9 | 9 passed |
+| `tests/issues.test.js` | 9 | 9 passed |
+| **Total** | **18** | **18 passed, 0 failed** |
+
+### Frontend production build
+
+```
+$ npm run build
+
+vite v8.4.4 building client environment for production...
+✓ 2919 modules transformed.
+dist/index.html                   0.56 kB │ gzip:   0.36 kB
+dist/assets/index-Ws4D1sgX.css   27.82 kB │ gzip:   5.89 kB
+dist/assets/index-CueWpVrT.js   814.17 kB │ gzip: 243.47 kB
+(!) Some chunks are larger than 500 kB after minification.
+✓ built in 692ms
+```
+
+Result: **build succeeded**. The only output besides the file list is Vite's chunk-size warning: the single JavaScript bundle is about 814 kB minified (243 kB gzipped), mostly because of Recharts. It is a warning, not an error.
+
+### Manual testing
+
+The developer tested these scenarios by hand in the running application (local MongoDB, demo account from `npm run seed`) on 17 December 2026. The screenshots column points to the captures in [`screenshots/`](screenshots/).
+
+| # | Scenario | Steps | Expected result | Observed result | Status | Evidence |
+| - | -------- | ----- | --------------- | --------------- | ------ | -------- |
+| 1 | Invalid login credentials | Sign in with the demo email and a wrong password | Login is rejected and an error message is shown; the user stays on the sign-in page | The error banner "Invalid email or password." appeared and the user stayed on the sign-in page | ✅ Pass | [invalid-login.png](screenshots/invalid-login.png) |
+| 2 | Required title validation | Open **New issue**, leave Title empty, click **Create issue** | The form is not submitted and the Title field is flagged as required | The Title field was highlighted with the message "Title is required" and no issue was created | ✅ Pass | [title-validation.png](screenshots/title-validation.png) |
+| 3 | Issue creation | Fill in the create-issue form and submit | The new issue gets the next readable ID and appears in the issue list | The new issue (e.g. `DEV-15`, "Test API response handling") appeared at the top of **All Issues** | ✅ Pass | [issues-list.png](screenshots/issues-list.png) |
+| 4 | Dashboard updates after creation | Note the dashboard totals, create issues, return to **Overview** | Total, Open and resolution rate change to match the new records | Total went from 12 to 14, Open from 5 to 7, resolution rate from 33% to 29%, and the new issues showed under "Recently updated" | ✅ Pass | [dashboard.png](screenshots/dashboard.png) → [dashboard-after-creation.png](screenshots/dashboard-after-creation.png) |
+| 5 | Issue details | Click an issue title in the list | The detail page shows ID, type, status, priority, title, description, assignee, due date and timestamps | All of these fields were shown correctly for `DEV-15` | ✅ Pass | [issue-status-update.png](screenshots/issue-status-update.png) |
+| 6 | Status change Open → In Progress | On the issue detail page, change Status from Open to In Progress | The new status is saved and shown, and the Updated timestamp changes | `DEV-15` changed from Open to In Progress, and the Updated time (19:17) is later than Created (19:15) | ✅ Pass | [issue-status-update.png](screenshots/issue-status-update.png) |
+| 7 | Deletion reduces total count | Delete an issue and confirm the dialog | The issue is removed and the total count drops by one | The total went down by one: after deleting one of the two new issues, the list showed **13 issues**, down from 14 on the dashboard | ✅ Pass (indirect evidence) | [dashboard-after-creation.png](screenshots/dashboard-after-creation.png) → [issues-list.png](screenshots/issues-list.png) |
+
+**Summary:** 7 of 7 manual scenarios passed.
+
+**Deletion evidence is indirect.** No screenshot captures the delete action itself. The evidence is the dashboard total of 14 followed by the issue list showing 13 issues.
+
+**Not covered by this manual pass:** the Kanban board (including moving cards), whether changes survive a page refresh, registration, logout, search, filters, sorting, editing, mobile layouts, and browsers other than the one used. These areas are either covered by the automated API tests only or still need manual verification.
 
 > Jest was tried first, but inside Jest's VM sandbox the MongoDB Node driver 7 failed its server handshake (`Missing required sub-document 'driver' in the client metadata document`). The same code worked in plain Node, so the suite runs on Vitest, which uses the same `describe`/`test`/`expect` API.
 
 ## Screenshots
 
-No screenshots are included yet. See [`screenshots/README.md`](screenshots/README.md) for the planned list, and add real captures of the running app there.
+These screenshots were captured from the running application with the seeded demo data.
+
+### Sign-in with invalid credentials
+![Sign-in page showing the "Invalid email or password." error](screenshots/invalid-login.png)
+
+### Overview dashboard
+![Overview dashboard with statistic cards, status donut chart, priority bar chart and recently updated issues](screenshots/dashboard.png)
+
+### Dashboard after creating issues
+![Overview dashboard after two new issues were created, showing updated totals](screenshots/dashboard-after-creation.png)
+
+### Create issue – required title validation
+![Create issue modal with the empty Title field flagged as required](screenshots/title-validation.png)
+
+### All Issues
+![All Issues table with IDs, type icons, status and priority badges, assignees and dates](screenshots/issues-list.png)
+
+### Issue details after a status change
+![Issue detail page for DEV-15 showing status In Progress, priority, assignee, due date and timestamps](screenshots/issue-status-update.png)
+
+There is no Kanban board screenshot yet.
 
 ## Known limitations
 
 - Single-user workspaces: there are no teams, shared projects or user-picker assignees. The assignee is a free-text name.
 - No pagination: the list endpoint caps results at 500 per request.
 - The JWT is stored in `localStorage`, which is simple but exposed to XSS. There are no refresh tokens or server-side revocation.
-- There is no rate limiting on the auth endpoints.
+- There is no rate limiting on the auth endpoints. A rate-limiting plan was drafted during a CodeZero session, but it has not been implemented.
+- Passwords only need a minimum length of 6 characters, and JWTs carry no issuer or audience claims.
 - Kanban drag-and-drop uses the native HTML5 API, which doesn't work with touch. The arrow buttons work everywhere.
 - Column order within the Kanban board is by priority, not manually rankable.
-- Frontend tests are not included; only the backend API is covered by automated tests.
+- Frontend tests are not automated. The backend API is covered by automated tests, and the UI was checked with the manual scenarios listed under [Manual testing](#manual-testing).
 - The production bundle is not code-split (see build warning above).
 
 ## Future improvements
@@ -336,6 +401,9 @@ No screenshots are included yet. See [`screenshots/README.md`](screenshots/READM
 - Teams and projects with role-based access, and real user assignees
 - Server-side pagination and saved filters
 - HttpOnly cookie sessions or refresh-token rotation, plus rate limiting (`express-rate-limit`)
+- Stronger password rules, JWT issuer and audience validation, and token revocation (recommended in CodeZero Activity 1)
+- Stricter API validation: reject empty update bodies, whitespace-only strings, repeated query parameters and unknown fields, and validate dates more strictly (recommended in CodeZero Activity 2)
+- Additional API tests for expired JWTs, deleted users, duplicate emails that differ only in case or formatting, partial updates and more cross-user operations (recommended in CodeZero Activity 3)
 - Comments, attachments and labels on issues
 - Manual card ordering on the Kanban board and touch-friendly drag-and-drop
 - Frontend component tests (Vitest + React Testing Library) and E2E tests (Playwright)
@@ -343,10 +411,16 @@ No screenshots are included yet. See [`screenshots/README.md`](screenshots/READM
 
 ## Code0 AI IDE development experience
 
-DevTrack is planned to be iterated on with the **CodeZero (Code0) AI IDE** VS Code extension by Frigga Labs. Three activities are planned and documented, with source files, prompts and independent verification steps, in [`docs/code0-development-log.md`](docs/code0-development-log.md):
+The **CodeZero (Code0) AI IDE** VS Code extension by Frigga Labs was used during development, with **GitHub Copilot** as its AI provider. It was used for three **read-only development reviews**: CodeZero analysed existing source and test files and reported findings and recommendations. **It did not change any application code or tests.**
 
-1. Backend input validation and error handling
-2. JWT authentication and resource ownership security review
-3. Additional API test case generation
+| # | Activity | Files reviewed | Key findings | Recommendations (not implemented) | Independent verification |
+| - | -------- | -------------- | ------------ | --------------------------------- | ------------------------ |
+| 1 | Authentication and security review | `auth.js`, `authController.js`, `authValidators.js`, `User.js`, `token.js` | JWT Bearer verification, expiry handling, bcrypt hashing, password field excluded, deleted-user check, login messages that resist account enumeration | Rate limiting, stronger password rules, JWT issuer and audience validation, token revocation | Wrong-credentials login showed the expected error; automated tests passed |
+| 2 | Input validation review | `issueValidators.js` | Validation of MongoDB IDs, title and description lengths, enum fields, assignee, ISO dates and query parameters | Reject empty update bodies, whitespace-only strings, repeated query parameters and unknown fields; stricter dates | Empty-title submission was blocked with "Title is required"; valid issues were created |
+| 3 | Test coverage review | `auth.test.js`, `issues.test.js` | Coverage of auth, registration, invalid credentials, CRUD, filtering, sorting, status updates, ownership isolation and dashboard statistics | Tests for expired JWTs, deleted users, duplicate emails that differ only in case or formatting, partial updates, more cross-user operations | `npm test` 18 of 18 passed; `npm run build` succeeded; creation, details, status updates and dashboard checked by hand |
 
-_This section will be completed by the developer after those activities are carried out. At the time of writing, CodeZero has not yet been used on this codebase, and no CodeZero output is represented here._
+**Rate limiting:** a rate-limiting implementation plan was generated and approved in CodeZero, but its completion was not confirmed. **Rate limiting is not implemented** in this codebase.
+
+Findings were checked where practical: through manual tests in the running application (invalid login, empty-title submission, creating issues, issue details, status update, dashboard statistics), the automated test suite (18 of 18 passed) and the production build. Some findings were not independently verified, such as expired-token handling and the deleted-user check; the log lists the checks and gaps for each activity. None of the review recommendations have been implemented yet; they are listed under [Future improvements](#future-improvements).
+
+The full log, with findings, recommendations, verification evidence and outcomes for each activity, is in [`docs/code0-development-log.md`](docs/code0-development-log.md).

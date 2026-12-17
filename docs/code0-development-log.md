@@ -1,182 +1,180 @@
 # CodeZero (Code0) AI IDE – Development Log
 
-This log tracks three planned development activities to be carried out with the **CodeZero AI IDE** VS Code extension by Frigga Labs.
+This log records how the **CodeZero AI IDE** VS Code extension by Frigga Labs was used during DevTrack development. **GitHub Copilot** was the AI provider configured in CodeZero.
 
-> **Status:** Planned. CodeZero has **not** been used on this codebase yet. Everything under "Actual changes", "Observed results" and "Final outcome" is intentionally blank and must be filled in by the developer after real usage. Do not paste in hypothetical output.
+> **Scope:** All three activities below were **read-only development reviews**. CodeZero analysed existing source and test files and reported findings and recommendations. **CodeZero did not change the application code or tests in any of them.** Not every finding was independently verified. Each activity below lists the specific checks the developer performed and notes which findings those checks did not cover.
 
-Baseline before any CodeZero activity:
+## Summary
 
-- Backend tests: `npm test` → 2 test files, 18 tests, all passing (Vitest + Supertest + mongodb-memory-server)
-- Frontend build: `npm run build` → succeeds
+| # | Activity | Files reviewed | Type | Code changed? | Outcome |
+| - | -------- | -------------- | ---- | ------------- | ------- |
+| 1 | Authentication and security review | `auth.js`, `authController.js`, `authValidators.js`, `User.js`, `token.js` | Read-only review | No | Confirmed existing authentication protections; identified future security improvements |
+| 2 | Input validation review | `issueValidators.js` | Read-only review | No | Confirmed required-field validation; identified additional API validation edge cases |
+| 3 | Test coverage review | `auth.test.js`, `issues.test.js` | Read-only review | No | Confirmed existing automated test coverage; identified future testing improvements |
 
-Record the git commit or date of the baseline here: `____________________`
+### Note on rate limiting
 
----
-
-## Activity 1 – Backend input validation and error handling
-
-### Goal
-Review and harden request validation and the centralized error handler so every invalid input returns a consistent `400` JSON response with field-level errors, and no unexpected input can cause a `500`.
-
-### Relevant source files
-- `server/src/validators/authValidators.js`
-- `server/src/validators/issueValidators.js`
-- `server/src/middleware/validate.js`
-- `server/src/middleware/error.js`
-- `server/src/controllers/issueController.js`
-- `server/src/models/Issue.js`, `server/src/models/User.js`
-
-### Prompt to submit to CodeZero
-```
-Review the Express input validation in server/src/validators/ and the error handling in
-server/src/middleware/validate.js and server/src/middleware/error.js for the DevTrack API.
-
-1. Identify any request fields or query parameters that can reach Mongoose without being
-   validated (for example unexpected types such as arrays/objects for title, search or status,
-   unknown body fields, or extremely long strings).
-2. Identify any input that could produce a 500 response instead of a 4xx.
-3. Propose minimal changes that keep the existing response shape:
-   { success: false, message, errors?: [{ field, message }] }.
-4. Do not change the public API routes or add new dependencies.
-List each finding with file, line and a concrete failing request before proposing code.
-```
-
-### Independent verification steps
-1. Run `npm test` and confirm all existing tests still pass.
-2. Manually send malformed requests (with a valid token) and confirm 400, not 500:
-   ```bash
-   curl -s -X POST http://localhost:5000/api/issues -H "Authorization: Bearer $TOKEN" \
-     -H 'Content-Type: application/json' -d '{"title":["array"],"priority":"Urgent"}'
-   curl -s "http://localhost:5000/api/issues?status[$ne]=Open" -H "Authorization: Bearer $TOKEN"
-   curl -s -X POST http://localhost:5000/api/issues -H "Authorization: Bearer $TOKEN" \
-     -H 'Content-Type: application/json' -d '{bad json'
-   ```
-3. Review the diff by hand: confirm no validation was removed and response shapes are unchanged.
-4. Add or keep at least one regression test per real issue found.
-
-### Actual changes
-_To be completed by the developer._
-
-| File | Change summary | Accepted / modified / rejected |
-| ---- | -------------- | ------------------------------ |
-|      |                |                                |
-
-### Observed results
-_To be completed by the developer (test output, curl responses, anything CodeZero got wrong)._
-
-### Final outcome
-_To be completed by the developer._
+During the CodeZero sessions, a separate implementation plan for rate limiting the authentication endpoints was generated and approved. **Its completion was not confirmed, and no rate-limiting code is present in the codebase covered by this log.** Rate limiting is still listed as a known limitation and a future improvement in the [README](../README.md#known-limitations).
 
 ---
 
-## Activity 2 – JWT authentication and resource ownership security review
+## Baseline verification results (independent of CodeZero)
 
-### Goal
-Get an independent review of the authentication flow and confirm that no endpoint lets one user read, modify or delete another user's issues.
+These results come from running the application and its tooling directly. They are the reference point used to verify the CodeZero review findings below. CodeZero did not produce any of them.
 
-### Relevant source files
+### Automated checks (17 December 2026)
+
+| Check | Command | Result |
+| ----- | ------- | ------ |
+| Backend API tests | `npm test` | 2 test files, 18 tests: **18 passed, 0 failed** (Vitest 4.1.12) |
+| Frontend production build | `npm run build` | **Succeeded** (Vite 8.4.4). One warning: the JS bundle is 814 kB minified, 243 kB gzipped |
+
+### Manual testing (verified by the developer in the running application)
+
+| # | Scenario | Expected result | Observed result | Status | Screenshot |
+| - | -------- | --------------- | --------------- | ------ | ---------- |
+| 1 | Invalid login credentials | Login is rejected with an error message | "Invalid email or password." was shown | ✅ Pass | [invalid-login.png](../screenshots/invalid-login.png) |
+| 2 | Empty issue title | The form is blocked with a required-field error | "Title is required" was shown and no issue was created | ✅ Pass | [title-validation.png](../screenshots/title-validation.png) |
+| 3 | Create a new issue | The issue is created and appears in the issue list | The new issue `DEV-15` appeared in All Issues | ✅ Pass | [issues-list.png](../screenshots/issues-list.png) |
+| 4 | Dashboard after creation | The statistics reflect the new issues | Total went from 12 to 14, Open from 5 to 7, resolution rate from 33% to 29% | ✅ Pass | [dashboard.png](../screenshots/dashboard.png), [dashboard-after-creation.png](../screenshots/dashboard-after-creation.png) |
+| 5 | Issue details | All issue fields are displayed correctly | The ID, type, status, priority, description, assignee, due date and timestamps were all shown | ✅ Pass | [issue-status-update.png](../screenshots/issue-status-update.png) |
+| 6 | Status Open → In Progress | The status change is saved and displayed | `DEV-15` showed In Progress and its Updated timestamp changed | ✅ Pass | [issue-status-update.png](../screenshots/issue-status-update.png) |
+| 7 | Delete an issue | The total issue count decreases | The count went from 14 to 13 | ✅ Pass (indirect evidence) | [dashboard-after-creation.png](../screenshots/dashboard-after-creation.png) → [issues-list.png](../screenshots/issues-list.png) |
+
+Result: **7 of 7 manual scenarios passed.**
+
+**Deletion evidence is indirect.** No screenshot captures the delete action itself. The evidence is the dashboard total of 14 followed by the issue list showing 13 issues.
+
+**Not tested manually:** the Kanban board (including moving cards) and whether changes survive a page refresh were **not** part of this manual pass. No claims are made about them here.
+
+---
+
+## Activity 1 – Authentication and security review
+
+**Type:** Read-only review. No code was changed.
+**Tool:** CodeZero AI IDE (VS Code), with GitHub Copilot as the AI provider.
+
+### Files reviewed
 - `server/src/middleware/auth.js`
-- `server/src/utils/token.js`
-- `server/src/config/env.js`
 - `server/src/controllers/authController.js`
-- `server/src/controllers/issueController.js` (`findOwnedIssue`, `listIssues`, `createIssue`)
-- `server/src/controllers/dashboardController.js`
-- `server/src/routes/*.js`
-- `client/src/services/api.js`, `client/src/context/AuthContext.jsx`
+- `server/src/validators/authValidators.js`
+- `server/src/models/User.js`
+- `server/src/utils/token.js`
 
-### Prompt to submit to CodeZero
-```
-Perform a security review of JWT authentication and resource ownership in the DevTrack
-Express API (server/src). Specifically check:
+### CodeZero findings
+These protections were already present:
+- JWT Bearer token verification in the authentication middleware
+- Token expiry handling (expired tokens are rejected with a distinct message)
+- bcrypt password hashing before the user record is saved
+- The password field is excluded from queries and JSON responses
+- Deleted-user check: a valid token for a user that no longer exists is rejected
+- Login messages resist account enumeration: the same "Invalid email or password." message is returned for an unknown email and for a wrong password
 
-1. Token verification in middleware/auth.js: algorithm handling, expiry, behaviour when the
-   user is deleted, and error messages that might leak information.
-2. JWT secret handling in config/env.js, including the development fallback.
-3. Every route in routes/ is protected where it should be.
-4. Every Mongoose query in controllers/ that reads or writes issues is scoped by owner,
-   including the dashboard aggregation, so user A can never access user B's data.
-5. Login/registration responses do not enable account enumeration and never return the
-   password hash.
-6. Client-side token storage in client/src/services/api.js: summarise the risks of
-   localStorage and what mitigation would be proportionate for this project.
+### CodeZero recommendations (future improvements, not implemented)
+- Rate limiting on the authentication endpoints
+- Stronger password rules
+- JWT issuer and audience validation
+- Token revocation support
 
-Report findings ranked by severity with file and line, and a proof-of-concept request for
-any exploitable issue. Do not rewrite unrelated code.
-```
+### Independent verification
+- **Manual:** signed in with incorrect credentials in the running application. The application showed an appropriate error ("Invalid email or password."); see [invalid-login.png](../screenshots/invalid-login.png).
+- **Automated:** the existing test suite passed (`npm test`: 18 of 18 tests in 2 files). Relevant tests in `auth.test.js` check that:
+  - a missing or malformed token on `GET /api/auth/me` returns `401`
+  - a wrong password returns `401` with "Invalid email or password.", and an unknown email also returns `401`
+  - the registration response does not include the password
 
-### Independent verification steps
-1. Run `npm test`; the test `prevents a user from reading, updating or deleting another user's issue` must pass.
-2. Manual cross-user check: register two users, create an issue as user A, then with user B's token call `GET`, `PUT`, `PATCH /status` and `DELETE` on that issue id and confirm `404` each time; confirm user B's `GET /api/dashboard/stats` totals exclude user A's issues.
-3. Tamper with a token (change one character, or sign with a different secret) and confirm `401` from `GET /api/auth/me`.
-4. Confirm `grep -rn "Issue.find\|Issue.findOne\|Issue.aggregate" server/src` shows every query includes `owner`.
-5. Treat any finding CodeZero reports as a claim to reproduce, not as fact.
+**Not independently verified:** handling of expired tokens, the deleted-user check, and bcrypt hashing as such. No manual or automated check exercised these directly; hashing is covered only indirectly, by the login tests. These findings rest on CodeZero's reading of the code. Activity 3 recommended adding tests for expired tokens and deleted users.
 
 ### Actual changes
-_To be completed by the developer._
+None. This was a read-only review.
 
-| File | Change summary | Accepted / modified / rejected |
-| ---- | -------------- | ------------------------------ |
-|      |                |                                |
-
-### Observed results
-_To be completed by the developer._
-
-### Final outcome
-_To be completed by the developer._
+### Outcome
+Identified the authentication protections already in place and a set of future security improvements. The rate-limiting implementation plan mentioned [above](#note-on-rate-limiting) was not confirmed as completed.
 
 ---
 
-## Activity 3 – Additional API test case generation
+## Activity 2 – Input validation review
 
-### Goal
-Extend the backend test suite with meaningful edge cases not yet covered.
+**Type:** Read-only review. No code was changed.
+**Tool:** CodeZero AI IDE (VS Code), with GitHub Copilot as the AI provider.
 
-### Relevant source files
-- `server/tests/setup.js`, `server/tests/helpers.js`
-- `server/tests/auth.test.js`, `server/tests/issues.test.js`
-- `server/vitest.config.mjs`
-- Controllers and validators under `server/src/`
+### Files reviewed
+- `server/src/validators/issueValidators.js`
 
-### Prompt to submit to CodeZero
-```
-The DevTrack API has Vitest + Supertest tests in server/tests/ using an in-memory MongoDB
-(see tests/setup.js and tests/helpers.js). Read the existing tests and the controllers in
-server/src/controllers/, then generate additional test cases for gaps such as:
+### CodeZero findings
+The existing validation covers:
+- MongoDB ObjectId route parameters
+- Title and description lengths
+- Enum fields (type, priority, status)
+- The assignee field
+- ISO 8601 due dates
+- List query parameters (status, priority and type filters, sort, search)
 
-- expired JWT and JWT signed with a different secret
-- token for a user that has since been deleted
-- PUT with an empty body and with unknown fields (e.g. owner, key) that must be ignored
-- clearing a due date (dueDate: null) and invalid ISO dates
-- search with regex special characters (e.g. "(" or ".*")
-- combined filters (status + priority + type) and each sort option
-- dashboard stats for a user with zero issues
-- issue keys stay unique and sequential per user, independent across users
+### CodeZero recommendations (future improvements, not implemented)
+- Reject empty update bodies
+- Reject whitespace-only strings
+- Handle repeated query parameters (for example `?status=Open&status=Closed`)
+- Handle unknown fields explicitly
+- Stricter date validation
 
-Follow the existing style and helpers, keep each test independent, and do not modify
-application code. Output new test files or additions to the existing ones.
-```
+### Independent verification
+- **Manual:** tried to submit an issue with an empty title. The application blocked the submission and showed "Title is required"; see [title-validation.png](../screenshots/title-validation.png). This message comes from the **frontend** form validation (`client/src/components/IssueFormModal.jsx`). The request never reached the server-side validators that CodeZero reviewed.
+- **Manual:** created valid issues successfully; see [issues-list.png](../screenshots/issues-list.png).
+- **Automated:** the server-side rules in `issueValidators.js` are exercised by the existing tests in `issues.test.js`, which passed. They check that a missing title, invalid type or priority, an invalid due date, a malformed issue ID and an invalid status filter each return `400`, and that a malformed status update is rejected.
 
-### Independent verification steps
-1. Run `npm test` and record the new totals (files / tests / pass / fail).
-2. For each new test, temporarily break the behaviour it covers (e.g. remove `owner` from a query or the field whitelist in `pick()`) and confirm the test fails; then revert.
-3. Reject any test that only asserts implementation details or duplicates an existing test.
-4. Confirm tests still use the in-memory database and never connect to `MONGO_URI`.
+**Not independently verified:** the description and assignee length limits, and the search and sort query rules. No manual or automated check exercised these directly.
 
 ### Actual changes
-_To be completed by the developer._
+None. This was a read-only review.
 
-| Test file | Tests added | Kept / modified / rejected |
-| --------- | ----------- | -------------------------- |
-|           |             |                            |
-
-### Observed results
-_To be completed by the developer (paste the real `npm test` summary)._
-
-### Final outcome
-_To be completed by the developer._
+### Outcome
+Confirmed that required-field validation works and identified additional API validation edge cases for future work.
 
 ---
 
-## Overall CodeZero experience
+## Activity 3 – Test coverage review
 
-_To be completed by the developer after the three activities: usefulness, accuracy, time saved, problems encountered, and what you would do differently._
+**Type:** Read-only review. No tests or code were changed.
+**Tool:** CodeZero AI IDE (VS Code), with GitHub Copilot as the AI provider.
+
+### Files reviewed
+- `server/tests/auth.test.js`
+- `server/tests/issues.test.js`
+
+### CodeZero findings
+The existing automated coverage includes:
+- Authentication and registration
+- Invalid credentials
+- Issue CRUD operations
+- Filtering and sorting
+- Status updates
+- Ownership isolation between users
+- Dashboard statistics
+
+### CodeZero recommendations (future tests, not written)
+- Expired JWTs
+- Tokens belonging to deleted users
+- Duplicate emails that differ only in case or formatting
+- Partial updates
+- More cross-user operation scenarios
+
+### Independent verification
+- **Automated:** ran `npm test`. Result: 18 of 18 tests passed across 2 test files.
+- **Build:** ran `npm run build`. Result: succeeded.
+- **Manual:** checked issue creation, issue details, status updates and dashboard statistics in the running application; see the [manual testing table](#manual-testing-verified-by-the-developer-in-the-running-application).
+
+CodeZero's description of what the tests cover matches the test names in the verbose test output. The verification did not measure coverage (for example with a coverage report).
+
+### Actual changes
+None. This was a read-only review.
+
+### Outcome
+Confirmed the existing automated test coverage and identified future testing improvements.
+
+---
+
+## Overall observations
+
+- CodeZero was used as a **review assistant**, not to generate code. It summarised the protections and coverage already present and suggested concrete next steps for security, validation and testing.
+- Findings were checked where practical, through manual tests in the running application, the automated test suite and the production build. Each activity lists the specific checks performed and the findings those checks did not cover.
+- None of the recommendations from the three reviews have been implemented yet. They are tracked as future work in the README's [Known limitations](../README.md#known-limitations) and [Future improvements](../README.md#future-improvements) sections.
